@@ -3,6 +3,7 @@
 
 #include <netinet/in.h>
 #include <stdint.h>
+#include <time.h>
 
 #define MAC_ADDRESS_LENGTH    6
 #define INTERFACE_NAME_LENGTH 16
@@ -15,6 +16,10 @@ struct arp_entry
     char interface_name[INTERFACE_NAME_LENGTH];
     unsigned int flags;
     int is_gateway;
+    uint8_t previous_mac_address[MAC_ADDRESS_LENGTH];
+    int has_previous_mac;
+    time_t last_change_time;
+    unsigned int mac_change_count;
 };
 
 struct arp_table
@@ -27,6 +32,14 @@ struct arp_table
 
 int load_arp_table(struct arp_table *table, const char *file_path, struct in_addr gateway_address);
 
+int parse_mac_address(const char *mac_text, uint8_t mac_address[MAC_ADDRESS_LENGTH]);
+
 void print_arp_table(const struct arp_table *table);
+
+struct arp_entry *find_arp_entry(struct arp_table *table, struct in_addr ip_address);
+
+struct arp_entry *add_arp_entry(struct arp_table *table, struct in_addr ip_address,
+                                const uint8_t mac_address[MAC_ADDRESS_LENGTH],
+                                const char *interface_name, int is_gateway);
 
 #endif

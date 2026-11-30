@@ -1,5 +1,7 @@
 #include "arp_table.h"
 
+#include "alert.h"
+
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <string.h>
@@ -7,7 +9,7 @@
 #define ARP_FLAG_COMPLETE 0x2
 #define MAX_LINE_LENGTH   256
 
-static int parse_mac_address(const char *mac_text, uint8_t mac_address[MAC_ADDRESS_LENGTH])
+int parse_mac_address(const char *mac_text, uint8_t mac_address[MAC_ADDRESS_LENGTH])
 {
     unsigned int bytes[MAC_ADDRESS_LENGTH];
     char extra_character;
@@ -34,6 +36,8 @@ static int parse_mac_address(const char *mac_text, uint8_t mac_address[MAC_ADDRE
 
 static int parse_arp_line(const char *line, struct arp_entry *entry)
 {
+    memset(entry, 0, sizeof(*entry));
+
     char ip_text[16];
     char mac_text[18];
     char interface_text[INTERFACE_NAME_LENGTH];
@@ -126,7 +130,7 @@ void print_arp_table(const struct arp_table *table)
 {
     int gateway_found = 0;
 
-    printf("[*] ARP table (%d entries):\n", table->entry_count);
+    print_alert(ALERT_STATUS, "ARP table (%d entries):", table->entry_count);
     printf("    %-16s %-18s %-10s %s\n", "IP address", "MAC address", "Interface", "Flags");
 
     for (int i = 0; i < table->entry_count; i++)
@@ -151,6 +155,40 @@ void print_arp_table(const struct arp_table *table)
 
     if (!gateway_found)
     {
-        printf("[i] The gateway is not in the ARP table yet\n");
+        print_alert(ALERT_INFO, "The gateway is not in the ARP table yet");
     }
+}
+
+struct arp_entry *find_arp_entry(struct arp_table *table, struct in_addr ip_address)
+{
+    for (int i = 0; i < table->entry_count; i++)
+    {
+        if (table->entries[i].ip_address.s_addr == ip_address.s_addr)
+        {
+            return &table->entries[i];
+        }
+    }
+    return NULL;
+}
+
+struct arp_entry *add_arp_entry(struct arp_table *table, struct in_addr ip_address,
+                                const uint8_t mac_address[MAC_ADDRESS_LENGTH],
+                                const char *interface_name, int is_gateway)
+{
+    if (table->entry_count >= MAX_ARP_ENTRIES)
+    {
+        return NULL;
+    }
+
+    struct arp_entry *entry = &table->entries[table->entry_count];
+
+    memset(entry, 0, sizeof(*entry));
+    entry->ip_address = ip_address;
+    memcpy(entry->mac_address, mac_address, MAC_ADDRESS_LENGTH);
+    snprintf(entry->interface_name, sizeof(entry->interface_name), "%s", interface_name);
+    entry->flags = ARP_FLAG_COMPLETE;
+    entry->is_gateway = is_gateway;
+
+    table->entry_count++;
+    return entry;
 }
